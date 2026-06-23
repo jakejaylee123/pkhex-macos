@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-macos</TargetFramework>
+    <RuntimeIdentifier>osx-arm64</RuntimeIdentifier>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <SupportedOSPlatformVersion>26.0</SupportedOSPlatformVersion>
+    <RootNamespace>PKHeXMac</RootNamespace>
+    <AssemblyName>PKHeXMac</AssemblyName>
+    <ApplicationTitle>PKHeX for macOS</ApplicationTitle>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\external\PKHeX\PKHeX.Core\PKHeX.Core.csproj" />
+  </ItemGroup>
+
+  <!-- Bundle box sprites straight from the PKHeX submodule (flattened into Resources/Sprites). -->
+  <ItemGroup>
+    <BundleResource Include="..\..\external\PKHeX\PKHeX.Drawing.PokeSprite\Resources\img\Big Pokemon Sprites\*.png" Link="Sprites\%(Filename)%(Extension)" />
+    <BundleResource Include="..\..\external\PKHeX\PKHeX.Drawing.PokeSprite\Resources\img\Big Shiny Sprites\*.png" Link="Sprites\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>
