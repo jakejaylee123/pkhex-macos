@@ -1,3 +1,6 @@
 [submodule "external/PKHeX"]
 	path = external/PKHeX
 	url = https://github.com/kwsch/PKHeX.git
+[submodule "external/Switch-Gift-Data-Manager"]
+	path = external/Switch-Gift-Data-Manager
+	url = https://github.com/Manu098vm/Switch-Gift-Data-Manager
