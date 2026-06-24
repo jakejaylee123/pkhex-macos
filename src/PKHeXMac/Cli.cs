@@ -61,6 +61,26 @@ internal static class Cli
         pk.HealPP();
         state.CommitGridSlot(pk, 0);
 
+        // Items: drop a legal item into the first pouch's first empty slot.
+        ushort itemId = 0;
+        if (state.Save!.Inventory.Pouches.Count > 0)
+        {
+            var bag = state.Save.Inventory;
+            var pouch = bag.Pouches[0];
+            var legal = pouch.GetAllItems();
+            if (legal.Length > 0)
+            {
+                itemId = legal[0];
+                var emptySlot = pouch.FindIndexFirstEmptySlot();
+                if (emptySlot >= 0)
+                {
+                    pouch.Items[emptySlot].Index = itemId;
+                    pouch.Items[emptySlot].Count = 5;
+                    bag.CopyTo(state.Save);
+                }
+            }
+        }
+
         var outPath = path + ".out";
         state.SaveTo(outPath);
         Console.Error.WriteLine($"[selftest] saved -> {outPath} (dirty now {state.IsDirty})");
@@ -71,6 +91,24 @@ internal static class Cli
         Console.Error.WriteLine($"[selftest] reloaded slot0: species={got.Species} ({Db.Species(got.Species)}) " +
                                 $"level={got.CurrentLevel} shiny={got.IsShiny} move1={Db.Move(got.Move1)} " +
                                 $"ivSpe={got.IV_SPE} evSpa={got.EV_SPA} entityChecksumValid={got.ChecksumValid}");
+
+        if (itemId != 0 && reload.Save!.Inventory.Pouches.Count > 0)
+        {
+            var pouch = reload.Save.Inventory.Pouches[0];
+            var match = pouch.Items.Any(it => it.Index == itemId && it.Count == 5);
+            Console.Error.WriteLine($"[selftest] items: pouch0={pouch.Type} added item={Db.Item(itemId)} x5 persisted={match}");
+        }
+
+        if (reload.Save is IMysteryGiftStorageProvider provider)
+        {
+            var store = provider.MysteryGiftStorage;
+            var g0 = store.GetMysteryGift(0);
+            Console.Error.WriteLine($"[selftest] mystery gifts: max={store.GiftCountMax} slot0Empty={g0.IsEmpty} title='{g0.CardTitle}' used={g0.GiftUsed}");
+        }
+        else
+        {
+            Console.Error.WriteLine("[selftest] mystery gifts: not supported by this save");
+        }
 
         var ok = got.Species == 25 && got.CurrentLevel == 50 && got.IsShiny
                  && got.Move1 == 85 && got.IV_SPE == 31 && got.EV_SPA == 252 && got.ChecksumValid;

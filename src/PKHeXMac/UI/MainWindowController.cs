@@ -11,6 +11,7 @@ public sealed class MainWindowController : NSWindowController
     private static readonly NSString SaveId = new("save");
 
     private readonly EditorState _state;
+    private NSSplitViewItem _inspector = null!;
 
     public MainWindowController(EditorState state)
         : base(BuildWindow())
@@ -28,10 +29,10 @@ public sealed class MainWindowController : NSWindowController
         center.MinimumThickness = 420;
         split.AddSplitViewItem(center);
 
-        var inspector = NSSplitViewItem.CreateInspector(new DetailViewController(_state));
-        inspector.MinimumThickness = 320;
-        inspector.MaximumThickness = 420;
-        split.AddSplitViewItem(inspector);
+        _inspector = NSSplitViewItem.CreateInspector(new DetailViewController(_state));
+        _inspector.MinimumThickness = 320;
+        _inspector.MaximumThickness = 420;
+        split.AddSplitViewItem(_inspector);
 
         Window!.ContentViewController = split;
 
@@ -45,8 +46,15 @@ public sealed class MainWindowController : NSWindowController
 
         _state.DirtyChanged += UpdateChrome;
         _state.SaveLoaded += UpdateChrome;
+        _state.NavigationChanged += UpdateInspector;
+        _state.SaveLoaded += UpdateInspector;
         UpdateChrome();
+        UpdateInspector();
     }
+
+    // The inspector only edits Pokémon, so hide it on the non-Pokémon pages.
+    private void UpdateInspector()
+        => _inspector.Collapsed = _state.Section is NavSection.Trainer or NavSection.Items or NavSection.MysteryGifts or NavSection.EventFlags;
 
     private static NSWindow BuildWindow()
     {

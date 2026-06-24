@@ -14,6 +14,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\external\PKHeX\PKHeX.Core\PKHeX.Core.csproj" />
+    <ProjectReference Include="..\..\external\Switch-Gift-Data-Manager\SwitchGiftDataManager.Core\SwitchGiftDataManager.Core.csproj" />
   </ItemGroup>
 
   <!-- Bundle box sprites straight from the PKHeX submodule (flattened into Resources/Sprites). -->

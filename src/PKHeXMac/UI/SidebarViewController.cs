@@ -4,14 +4,16 @@ using Foundation;
 
 namespace PKHeXMac.UI;
 
-/// <summary>Glass source-list sidebar: Trainer, Party, and one row per box.</summary>
+/// <summary>Grouped glass source-list sidebar: a "General" group and a "Boxes" group.</summary>
 public sealed class SidebarViewController : NSViewController
 {
     private readonly EditorState _state;
     private NSTableView _table = null!;
-    private readonly List<Entry> _entries = [];
+    private readonly List<Row> _rows = [];
 
-    private readonly record struct Entry(string Title, string Symbol, NavSection Section, int Box);
+    private abstract record Row;
+    private sealed record Header(string Title) : Row;
+    private sealed record Item(string Title, string Symbol, NavSection Section, int Box) : Row;
 
     public SidebarViewController(EditorState state)
     {
@@ -27,9 +29,9 @@ public sealed class SidebarViewController : NSViewController
             HeaderView = null,
             AllowsEmptySelection = false,
             RowHeight = 28,
+            FloatsGroupRows = false,
         };
-        var col = new NSTableColumn("main") { Editable = false };
-        _table.AddColumn(col);
+        _table.AddColumn(new NSTableColumn("main") { Editable = false });
         _table.DataSource = new DataSource(this);
         _table.Delegate = new Delegate(this);
 
@@ -50,13 +52,22 @@ public sealed class SidebarViewController : NSViewController
 
     private void Rebuild()
     {
-        _entries.Clear();
+        _rows.Clear();
         if (_state.HasSave)
         {
-            _entries.Add(new Entry("Trainer", "person.crop.circle", NavSection.Trainer, 0));
-            _entries.Add(new Entry("Party", "shippingbox", NavSection.Party, 0));
+            _rows.Add(new Header("General"));
+            _rows.Add(new Item("Trainer", "person.crop.circle", NavSection.Trainer, 0));
+            _rows.Add(new Item("Party", "shippingbox", NavSection.Party, 0));
+            if (_state.SupportsItems)
+                _rows.Add(new Item("Items", "bag", NavSection.Items, 0));
+            if (_state.ShowMysteryGifts)
+                _rows.Add(new Item("Mystery Gifts", "gift", NavSection.MysteryGifts, 0));
+            if (_state.SupportsEventFlags)
+                _rows.Add(new Item("Event Flags", "flag", NavSection.EventFlags, 0));
+
+            _rows.Add(new Header("Boxes"));
             for (int i = 0; i < _state.BoxCount; i++)
-                _entries.Add(new Entry(_state.BoxName(i), "tray.full", NavSection.Box, i));
+                _rows.Add(new Item(_state.BoxName(i), "tray.full", NavSection.Box, i));
         }
         _table?.ReloadData();
         SelectCurrent();
@@ -64,35 +75,64 @@ public sealed class SidebarViewController : NSViewController
 
     private void SelectCurrent()
     {
-        if (_entries.Count == 0)
-            return;
-        int target = _state.Section switch
+        for (int i = 0; i < _rows.Count; i++)
         {
-            NavSection.Trainer => 0,
-            NavSection.Party => 1,
-            _ => 2 + _state.BoxIndex,
-        };
-        target = Math.Clamp(target, 0, _entries.Count - 1);
-        _table.SelectRow(target, false);
+            if (_rows[i] is Item e && e.Section == _state.Section && (e.Section != NavSection.Box || e.Box == _state.BoxIndex))
+            {
+                _table.SelectRow(i, false);
+                return;
+            }
+        }
     }
 
     private void HandleSelection(nint row)
     {
-        if (row < 0 || row >= _entries.Count)
-            return;
-        var e = _entries[(int)row];
-        _state.Navigate(e.Section, e.Box);
+        if (row >= 0 && row < _rows.Count && _rows[(int)row] is Item e)
+            _state.Navigate(e.Section, e.Box);
     }
 
     private sealed class DataSource(SidebarViewController vc) : NSTableViewDataSource
     {
-        public override nint GetRowCount(NSTableView tableView) => vc._entries.Count;
+        public override nint GetRowCount(NSTableView tableView) => vc._rows.Count;
     }
 
     private sealed class Delegate(SidebarViewController vc) : NSTableViewDelegate
     {
+        public override bool IsGroupRow(NSTableView tableView, nint row) => vc._rows[(int)row] is Header;
+
+        public override bool ShouldSelectRow(NSTableView tableView, nint row) => vc._rows[(int)row] is Item;
+
         public override NSView GetViewForItem(NSTableView tableView, NSTableColumn tableColumn, nint row)
         {
+            if (vc._rows[(int)row] is Header h)
+            {
+                const string hid = "header";
+                var hcell = (NSTableCellView?)tableView.MakeView(hid, this);
+                if (hcell is null)
+                {
+                    var ht = new NSTextField
+                    {
+                        Bordered = false,
+                        DrawsBackground = false,
+                        Editable = false,
+                        Selectable = false,
+                        Font = NSFont.SystemFontOfSize(11, NSFontWeight.Semibold),
+                        TextColor = NSColor.SecondaryLabel,
+                        TranslatesAutoresizingMaskIntoConstraints = false,
+                    };
+                    hcell = new NSTableCellView { Identifier = hid, TextField = ht };
+                    hcell.AddSubview(ht);
+                    NSLayoutConstraint.ActivateConstraints(
+                    [
+                        ht.LeadingAnchor.ConstraintEqualTo(hcell.LeadingAnchor, 4),
+                        ht.BottomAnchor.ConstraintEqualTo(hcell.BottomAnchor, -2),
+                    ]);
+                }
+                hcell.TextField!.StringValue = h.Title;
+                return hcell;
+            }
+
+            var item = (Item)vc._rows[(int)row];
             const string id = "cell";
             var cell = (NSTableCellView?)tableView.MakeView(id, this);
             if (cell is null)
@@ -119,10 +159,8 @@ public sealed class SidebarViewController : NSViewController
                     text.CenterYAnchor.ConstraintEqualTo(cell.CenterYAnchor),
                 ]);
             }
-
-            var e = vc._entries[(int)row];
-            cell.TextField!.StringValue = e.Title;
-            cell.ImageView!.Image = NSImage.GetSystemSymbol(e.Symbol, null);
+            cell.TextField!.StringValue = item.Title;
+            cell.ImageView!.Image = NSImage.GetSystemSymbol(item.Symbol, null);
             return cell;
         }
 

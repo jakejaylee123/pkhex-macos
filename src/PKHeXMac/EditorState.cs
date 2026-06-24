@@ -8,6 +8,9 @@ public enum NavSection
     Trainer,
     Party,
     Box,
+    Items,
+    MysteryGifts,
+    EventFlags,
 }
 
 /// <summary>
@@ -36,6 +39,15 @@ public sealed class EditorState
     public event Action<int>? SlotChanged;
 
     public bool HasSave => Save is not null;
+    public bool SupportsItems => Save is { } s && s.Inventory.Pouches.Count > 0;
+    public bool SupportsMysteryGifts => Save is IMysteryGiftStorageProvider;
+    public IMysteryGiftStorage? GiftStorage => (Save as IMysteryGiftStorageProvider)?.MysteryGiftStorage;
+    /// <summary>Gen 8/9 saves have no editable gift album; instead a Wonder Card is converted to a Pokémon and injected into a box.</summary>
+    public bool SupportsGiftInject => Save is { Generation: 8 or 9 };
+    /// <summary>Whether to surface a "Mystery Gifts" section at all: the album editor (Gen 4–7) or gift injection (Gen 8/9).</summary>
+    public bool ShowMysteryGifts => SupportsMysteryGifts || SupportsGiftInject;
+    /// <summary>Legends Z-A stores event/quest progress as FNV-keyed "EventWork" blocks we can edit.</summary>
+    public bool SupportsEventFlags => Save is SAV9ZA;
     public int BoxCount => Save?.BoxCount ?? 0;
     public int SlotsPerBox => Save?.BoxSlotCount ?? 30;
     public int GridSlotCount => Section == NavSection.Party ? 6 : SlotsPerBox;
@@ -111,6 +123,25 @@ public sealed class EditorState
 
         var pk = sav.GetBoxSlotAtIndex(BoxIndex, slot);
         return pk.Species == 0 ? null : pk;
+    }
+
+    /// <summary>
+    /// Places a Pokémon in the first open box slot (recalculating checksums) and flags unsaved changes.
+    /// Returns the box/slot it landed in, or null if every box slot is occupied.
+    /// </summary>
+    public (int Box, int Slot)? InjectIntoBox(PKM pk)
+    {
+        if (Save is not { } sav)
+            return null;
+
+        int index = sav.NextOpenBoxSlot();
+        if (index < 0)
+            return null;
+
+        pk.RefreshChecksum();
+        sav.SetBoxSlotAtIndex(pk, index);
+        MarkDirty();
+        return (index / sav.BoxSlotCount, index % sav.BoxSlotCount);
     }
 
     /// <summary>Writes an edited entity back into the current grid slot, recalculating checksums.</summary>
